@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Simple Car Racing Game</title>
+  <style>
+    body { margin:0; background:#222; }
+    canvas { background:#444; display:block; margin:40px auto; box-shadow:0 0 20px #000; }
+    #score {
+      color: #fff;
+      text-align: center;
+      font-size: 2em;
+      font-family: sans-serif;
+      margin-top: 10px;
+    }
+    #gameover {
+      position: absolute; width: 100vw; top: 45%; left: 0; 
+      text-align: center; font-size: 3em; color: #ff4444; font-family: sans-serif;
+      display: none;
+      pointer-events: none;
+      z-index: 2;
+      text-shadow: 0 2px 8px #000, 0 2px 40px #222;
+    }
+    #restart {
+      display: none; position: absolute; left: 0; width: 100vw; top: 58%; text-align: center;
+    }
+    #restart button {
+      font-size: 1.5em; padding: 0.6em 2em; background: #444; color: #fff;
+      border: none; border-radius: 14px; cursor: pointer; box-shadow: 0 2px 12px #222;
+    }
+    #restart button:hover {
+      background: #666;
+    }
+  </style>
+</head>
+<body>
+  <div id="score"></div>
+  <div id="gameover">GAME OVER</div>
+  <div id="restart"><button onclick="restartGame()">Restart</button></div>
+  <canvas id="game" width="400" height="600"></canvas>
+  <script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const scoreDiv = document.getElementById("score");
+const gameOverDiv = document.getElementById("gameover");
+const restartDiv = document.getElementById("restart");
+
+// Lane info
+const WIDTH = canvas.width, HEIGHT = canvas.height;
+const NUM_LANES = 3;
+const laneWidth = WIDTH / NUM_LANES;
+
+// Player car
+const player = {
+  w: 52, h: 100,
+  lane: 1,
+  y: HEIGHT - 120,
+  color: "#32FC32"
+};
+player.x = laneWidth * player.lane + (laneWidth-player.w)/2;
+
+// Enemy cars
+let enemies = [];
+
+// Game state
+let score = 0, playing = false, anim;
+let speed = 4;
+
+// Draw lane lines
+function drawLanes() {
+  ctx.strokeStyle = "#bbb";
+  ctx.lineWidth = 4;
+  ctx.setLineDash([24, 24]);
+  for (let i=1;i<NUM_LANES;i++) {
+    ctx.beginPath();
+    ctx.moveTo(i*laneWidth, 0);
+    ctx.lineTo(i*laneWidth, HEIGHT);
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+}
+
+function drawCar(x, y, w, h, color) {
+  ctx.save();
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(x+w*0.1, y); // TL
+  ctx.lineTo(x+w*0.9, y); // TR
+  ctx.lineTo(x+w, y+h*0.2); // ER
+  ctx.lineTo(x+w, y+h*0.8); // BR
+  ctx.lineTo(x+w*0.9, y+h); // BRB
+  ctx.lineTo(x+w*0.1, y+h); // BLB
+  ctx.lineTo(x, y+h*0.8); // BL
+  ctx.lineTo(x, y+h*0.2); // TL
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = "#222";
+  ctx.fillRect(x+w*0.25, y+h*0.1, w*0.5, h*0.45); // windshield
+  ctx.restore();
+}
+
+function drawEnemy(enemy) {
+  drawCar(enemy.x, enemy.y, enemy.w, enemy.h, enemy.color);
+}
+
+/* Add new enemy */
+function spawnEnemy() {
+  // Pick lane with lowest enemy density or at random
+  let lane = Math.floor(Math.random() * NUM_LANES);
+  let enemy = {
+    lane: lane,
+    w: 50, h: 100,
+    y: -100,
+    color: "#EC3030"
+  };
+  enemy.x = laneWidth*lane + (laneWidth-enemy.w)/2;
+  enemies.push(enemy);
+}
+
+function update() {
+  if (!playing) return;
+  ctx.clearRect(0,0,WIDTH,HEIGHT);
+  drawLanes();
+
+  // Draw player
+  player.x = laneWidth*player.lane + (laneWidth-player.w)/2;
+  drawCar(player.x, player.y, player.w, player.h, player.color);
+
+  // Draw / move enemies
+  for (let enemy of enemies) {
+    enemy.y += speed;
+    drawEnemy(enemy);
+  }
+
+  // Remove offscreen enemies, count score
+  let passed = enemies.filter(e => e.y > HEIGHT);
+  enemies = enemies.filter(e => e.y <= HEIGHT);
+  score += passed.length;
+  scoreDiv.innerHTML = "Score: " + score;
+
+  // Collision check
+  for (let enemy of enemies) {
+    if (
+      enemy.lane === player.lane &&
+      enemy.y + enemy.h > player.y+10 &&
+      enemy.y < player.y + player.h-10
+    ) {
+      gameOver();
+      return;
+    }
+  }
+
+  // Spawn new enemy?
+  if (enemies.length === 0 || enemies[enemies.length-1].y > HEIGHT/2.5) {
+    if (Math.random() < 0.95) spawnEnemy();
+  }
+
+  // Increase speed slowly
+  speed = 4 + Math.floor(score / 15);
+
+  anim = requestAnimationFrame(update);
+}
+
+function gameOver() {
+  playing = false;
+  cancelAnimationFrame(anim);
+  gameOverDiv.style.display = "block";
+  restartDiv.style.display = "block";
+}
+
+function restartGame() {
+  enemies = [];
+  score = 0;
+  speed = 4;
+  player.lane = 1;
+  gameOverDiv.style.display = "none";
+  restartDiv.style.display = "none";
+  playing = true;
+  update();
+}
+restartGame();
+
+window.addEventListener("keydown", function(e){
+  if (!playing) return;
+  if (e.key === "ArrowLeft" && player.lane > 0) {
+    player.lane--;
+  }
+  if (e.key === "ArrowRight" && player.lane < NUM_LANES-1) {
+    player.lane++;
+  }
+});
+  </script>
+</body>
+</html>
